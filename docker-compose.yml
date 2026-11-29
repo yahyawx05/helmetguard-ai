@@ -1,0 +1,12 @@
+services:
+  helmetguard:
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./models:/app/models:ro
+      - helmetguard-data:/app/data
+    env_file:
+      - .env
+volumes:
+  helmetguard-data:

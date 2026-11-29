@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HelmetGuard AI</title>
+  <link rel="stylesheet" href="/assets/style.css">
+  <script src="/assets/app.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="brand-icon" aria-hidden="true">H</span><strong>HelmetGuard <span>AI</span></strong></div>
+  <nav aria-label="Sections du tableau de bord"><a href="#analyse">Analyse</a><a href="#historique">Historique</a></nav>
+  <span id="connection" class="connection" role="status">Connexion…</span>
+</header>
+<main>
+  <div class="page-heading">
+    <div><h1>Analyse du trafic</h1><p class="subtitle">Port du casque · Démonstrateur Smart City</p></div>
+    <span id="state-badge" class="badge" data-state="idle">En attente</span>
+  </div>
+  <section class="metrics" aria-label="Statistiques de session">
+    <div class="metric"><span id="count-label">Motards suivis</span><strong id="total">0</strong></div>
+    <div class="metric green"><span>Avec casque</span><strong id="helmet">0</strong></div>
+    <div class="metric red"><span>Sans casque</span><strong id="no_helmet">0</strong></div>
+    <div class="metric orange"><span>Indéterminés</span><strong id="unknown">0</strong></div>
+    <div class="metric" title="Part des motards avec casque parmi les suivis classés"><span>Conformité</span><strong id="compliance_pct">—</strong></div>
+    <div class="metric red"><span>Alertes</span><strong id="alerts">0</strong></div>
+  </section>
+
+  <div class="layout">
+    <section class="panel live" id="analyse" aria-labelledby="live-title">
+      <div class="panel-header"><div><h2 id="live-title">Flux vidéo</h2><p id="source-label">Source locale</p></div><span id="engine" class="engine">Vérification du modèle…</span></div>
+      <div class="viewport">
+        <img id="video" alt="Flux vidéo annoté par le modèle HelmetGuard AI" hidden>
+        <div id="empty-video" class="placeholder">
+          <span class="play" aria-hidden="true">▷</span>
+          <strong id="empty-title">Sélectionnez une vidéo</strong>
+          <span id="empty-detail">MP4, MOV, AVI, MKV, WebM ou OGV</span>
+        </div>
+      </div>
+      <div class="legend"><span class="green">Avec casque</span><span class="red">Sans casque</span><span class="orange">Indéterminé</span></div>
+      <div class="session-controls">
+        <label class="file-control"><input id="file" type="file" accept=".mp4,.mov,.avi,.mkv,.webm,.ogv"><span id="file-name">Choisir une vidéo</span></label>
+        <button id="start" class="primary" type="button" disabled>Démarrer</button>
+        <button id="camera" type="button" hidden>Webcam</button>
+        <button id="stop" type="button" disabled>Arrêter</button>
+        <button id="reset" type="button" disabled>Réinitialiser</button>
+      </div>
+      <p id="error" class="error" role="alert" hidden></p>
+    </section>
+
+    <aside class="sidebar">
+      <section class="panel awareness" id="awareness" aria-labelledby="awareness-title">
+        <div class="panel-header"><h2 id="awareness-title">Sensibilisation</h2><span class="awareness-icon" aria-hidden="true">!</span></div>
+        <p id="awareness-message" aria-live="polite">Portez votre casque à chaque trajet.</p>
+        <small id="awareness-detail">Message de prévention routière</small>
+        <small id="awareness-confidence" hidden></small>
+      </section>
+      <section class="panel distribution">
+        <h2>Répartition des suivis</h2>
+        <div class="ring-layout">
+          <div id="ring" class="ring" role="img" aria-label="Aucun suivi"><span id="ring-total">0</span></div>
+          <dl class="breakdown">
+            <div><dt class="green">Avec casque</dt><dd id="share-helmet">0</dd></div>
+            <div><dt class="red">Sans casque</dt><dd id="share-no_helmet">0</dd></div>
+            <div><dt class="orange">Indéterminés</dt><dd id="share-unknown">0</dd></div>
+          </dl>
+        </div>
+      </section>
+      <section class="panel performance">
+        <h2>Performances</h2>
+        <dl>
+          <div><dt>Débit traité</dt><dd id="fps">—</dd></div>
+          <div><dt>Inférence et suivi</dt><dd id="inference_ms">—</dd></div>
+          <div><dt>Image traitée → flux serveur</dt><dd id="frame_publish_ms">—</dd></div>
+          <div><dt>Confirmation → affichage (avec retour)</dt><dd id="alert_display_ms">—</dd></div>
+          <div><dt>Position dans la source</dt><dd id="source_ms">—</dd></div>
+        </dl>
+      </section>
+    </aside>
+  </div>
+
+  <div class="bottom">
+    <section class="panel timeline">
+      <h2>Évolution des alertes</h2>
+      <p>Nombre par tranche de 10 s</p>
+      <canvas id="trend" height="150" role="img" aria-label="Aucune alerte"></canvas>
+    </section>
+    <section class="panel history" id="historique">
+      <div class="panel-header"><div><h2>Historique des alertes</h2><p id="history-caption">Sessions enregistrées sur ce serveur</p></div><button id="history-toggle" type="button" aria-pressed="false">Toutes les sessions</button></div>
+      <div class="table-scroll">
+        <table><thead><tr><th scope="col">Heure</th><th scope="col">Suivi</th><th scope="col">Détection</th><th scope="col">Confiance</th></tr></thead><tbody id="event-list"></tbody></table>
+      </div>
+    </section>
+  </div>
+</main>
+</body>
+</html>

@@ -30,6 +30,10 @@ class YoloDetector:
         import torch
         from ultralytics import YOLO
 
+        # Disable NNPACK on CPU to support virtualized environments.
+        if str(device).lower() == "cpu":
+            torch.backends.nnpack.set_flags(False)
+
         torch.set_num_threads(threads)
         self.model = YOLO(str(model_path), task="detect")
         self.riders = YOLO(str(rider_model), task="detect") if rider_model is not None else None

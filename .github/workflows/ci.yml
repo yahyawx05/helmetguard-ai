@@ -1,0 +1,86 @@
+name: HelmetGuard AI CI
+
+on:
+  push:
+    branches:
+      - main
+      - 'yahya/**'
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Python Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install CPU PyTorch
+        run: |
+          python -m pip install \
+            torch==2.7.1 torchvision==0.22.1 \
+            --index-url https://download.pytorch.org/whl/cpu
+
+      - name: Install dependencies
+        run: |
+          python -m pip install \
+            -r requirements.txt \
+            -r requirements-dev.txt
+
+      - name: Verify dependencies
+        run: python -m pip check
+
+      - name: Check Python syntax
+        run: python -m compileall -q ai backend tests
+
+      - name: Run automated tests
+        run: python -m pytest -v
+
+  docker:
+    name: Docker Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: tests
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Prepare environment
+        run: cp .env.example .env
+
+      - name: Validate Docker Compose
+        run: docker compose config --quiet
+
+      - name: Build Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          push: false
+          tags: helmetguard-ai:ci
+
+      - name: Verify Docker image
+        run: |
+          docker run --rm helmetguard-ai:ci \
+            python -c "import torch, cv2, ultralytics, fastapi; assert torch.version.cuda is None; print('DOCKER IMAGE VALIDATED')"

@@ -8,3 +8,7 @@ models/*
 !models/.gitkeep
 samples/*
 !samples/.gitkeep
+
+# Local training datasets
+/datasets/
+samples/final-test/

@@ -16,10 +16,11 @@ class Track:
 
 
 class TrackState:
-    def __init__(self, session_id, threshold, confirm_frames):
+    def __init__(self, session_id, threshold, confirm_frames, allow_alerts=True):
         self.session_id = session_id
         self.threshold = threshold
         self.confirm_frames = confirm_frames
+        self.allow_alerts = allow_alerts
         self.tracks = {}
         self.alerted = set()
 
@@ -45,7 +46,7 @@ class TrackState:
         if len(track.scores) < self.confirm_frames:
             return HelmetStatus.UNKNOWN, None
         track.status = status
-        if status != HelmetStatus.NO_HELMET or track_id in self.alerted:
+        if not self.allow_alerts or status != HelmetStatus.NO_HELMET or track_id in self.alerted:
             return status, None
         self.alerted.add(track_id)
         return status, {

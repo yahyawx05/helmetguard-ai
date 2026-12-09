@@ -1,4 +1,5 @@
 import os
+from importlib.util import find_spec
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -17,6 +18,7 @@ class Settings:
     torch_threads: int = 4
     camera_index: int | None = None
     awareness_seconds: int = 8
+    hybrid_model: Path = Path("models/candidates/helmet-compliance.onnx")
 
     @classmethod
     def from_env(cls):
@@ -35,6 +37,7 @@ class Settings:
             torch_threads=int(os.getenv("HG_TORCH_THREADS", "4")),
             camera_index=None if not camera else int(camera),
             awareness_seconds=int(os.getenv("HG_AWARENESS_SECONDS", "8")),
+            hybrid_model=Path(os.getenv("HG_HYBRID_MODEL", "models/candidates/helmet-compliance.onnx")),
         )
         if not 0.10 <= settings.confidence <= 1:
             raise ValueError("HG_THRESHOLD doit être compris entre 0.10 et 1.")
@@ -48,5 +51,15 @@ class Settings:
             raise ValueError("HG_CAMERA doit être un indice positif ou nul.")
         return settings
 
-    def model_present(self):
-        return self.model.is_file() and (self.rider_model is None or self.rider_model.is_file())
+    @property
+    def default_mode(self):
+        return "riders" if self.rider_model is not None else "helmet_regions"
+
+    def modes(self):
+        head = self.model.is_file()
+        riders = head and self.rider_model is not None and self.rider_model.is_file()
+        hybrid = riders and self.hybrid_model.is_file() and all(find_spec(n) is not None for n in ("onnxruntime", "onnx"))
+        return {"riders": riders, "hybrid": hybrid, "helmet_regions": head}
+
+    def model_present(self, mode=None):
+        return self.modes().get(mode or self.default_mode, False)

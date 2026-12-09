@@ -2,6 +2,7 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Literal
 from uuid import UUID, uuid4
 
 from fastapi import FastAPI, File, HTTPException, Query, UploadFile, WebSocket, WebSocketDisconnect
@@ -41,7 +42,7 @@ def create_app(settings=None, detector_factory=YoloDetector):
     def health():
         return {"status": "ok", "model_present": settings.model_present(),
                 "camera_configured": settings.camera_index is not None, "device": settings.device,
-                "mode": "riders" if settings.rider_model is not None else "helmet_regions"}
+                "mode": settings.default_mode, "modes": settings.modes()}
 
     @app.get("/api/stats")
     def stats():
@@ -52,11 +53,15 @@ def create_app(settings=None, detector_factory=YoloDetector):
         return {"events": app.state.store.list(limit, str(session_id) if session_id else None)}
 
     @app.post("/api/session/start", status_code=202)
-    async def start(file: UploadFile | None = File(None)):
+    async def start(file: UploadFile | None = File(None),
+                    mode: Literal["riders", "hybrid", "helmet_regions"] | None = Query(None)):
+        mode = mode or settings.default_mode
         if file is None:
+            if mode != "riders":
+                raise HTTPException(400, "La webcam est réservée au mode temps réel.")
             if settings.camera_index is None:
                 raise HTTPException(400, "Sélectionnez une vidéo ou configurez HG_CAMERA.")
-            return start_session(settings.camera_index, "Webcam locale")
+            return start_session(settings.camera_index, "Webcam locale", mode)
 
         original_name = (file.filename or "").replace("\\", "/").rsplit("/", 1)[-1]
         extension = Path(original_name).suffix.lower()
@@ -67,7 +72,7 @@ def create_app(settings=None, detector_factory=YoloDetector):
         started = False
         try:
             await run_in_threadpool(copy_upload, file.file, path, settings.upload_mb * 1024 * 1024)
-            response = start_session(path, original_name[:150])
+            response = start_session(path, original_name[:150], mode)
             started = True
             return response
         finally:
@@ -75,11 +80,11 @@ def create_app(settings=None, detector_factory=YoloDetector):
             if not started:
                 path.unlink(missing_ok=True)
 
-    def start_session(source, source_name):
-        if not settings.model_present():
+    def start_session(source, source_name, mode):
+        if not settings.model_present(mode):
             raise HTTPException(503, "Poids YOLO introuvables. Lancez scripts/get_assets.py.")
         try:
-            session_id = app.state.session.start(source, source_name)
+            session_id = app.state.session.start(source, source_name, mode)
         except SessionConflict as error:
             raise HTTPException(409, str(error)) from error
         return {"session_id": session_id}

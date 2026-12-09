@@ -48,10 +48,10 @@ jobs:
         run: python -m pip check
 
       - name: Check Python syntax
-        run: python -m compileall -q ai backend tests
+        run: python -m compileall -q ai backend tests scripts
 
       - name: Run automated tests
-        run: python -m pytest -v
+        run: python -m pytest -v tests/
 
   docker:
     name: Docker Build
@@ -72,6 +72,9 @@ jobs:
       - name: Validate Docker Compose
         run: docker compose config --quiet
 
+      - name: Validate V4.1 Docker Compose
+        run: docker compose -f compose.v41.yml config --quiet
+
       - name: Build Docker image
         uses: docker/build-push-action@v6
         with:
@@ -84,3 +87,8 @@ jobs:
         run: |
           docker run --rm helmetguard-ai:ci \
             python -c "import torch, cv2, ultralytics, fastapi; assert torch.version.cuda is None; print('DOCKER IMAGE VALIDATED')"
+
+      - name: Verify V4.1 entry point
+        run: |
+          docker run --rm helmetguard-ai:ci \
+            python -c "from scripts.v4_final import create_final; assert callable(create_final); print('V4.1 ENTRY POINT VALIDATED')"

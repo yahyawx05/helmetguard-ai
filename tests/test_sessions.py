@@ -69,7 +69,13 @@ def fixture_inputs(tmp_path):
     for _ in range(15):
         writer.write(np.zeros((80, 100, 3), np.uint8))
     writer.release()
-    settings = Settings(model=model, rider_model=None, data=tmp_path / "data", stride=2)
+    settings = Settings(
+        model=model,
+        rider_model=model,
+        hybrid_model=tmp_path / "missing-hybrid.onnx",
+        data=tmp_path / "data",
+        stride=2,
+    )
     return settings, {"file": ("fixture.mp4", path.read_bytes())}
 
 
@@ -130,3 +136,49 @@ def test_invalid_source_and_stop(tmp_path):
         client.post("/api/session/stop")
         assert wait_until(client, {"stopped"})["state"] == "stopped"
         assert client.post("/api/session/reset").json()["state"] == "idle"
+
+
+def test_head_mode_never_saves_road_alerts(tmp_path):
+    settings, fixture = fixture_inputs(tmp_path)
+    with TestClient(create_app(settings, TestDetector)) as client:
+        assert client.get("/health").json()["modes"]["helmet_regions"]
+        assert client.post("/api/session/start?mode=helmet_regions", files=fixture).status_code == 202
+        done = wait_until(client, {"completed"})
+        assert done["mode"] == "helmet_regions"
+        assert done["stats"]["no_helmet"] == 1
+        assert done["stats"]["alerts"] == 0
+        assert done["stats"]["compliance_pct"] is None
+        assert client.get("/api/events").json()["events"] == []
+        assert client.post("/api/session/start?mode=invalid", files=fixture).status_code == 422
+        assert client.post("/api/session/start?mode=hybrid", files=fixture).status_code == 503
+        assert not list(settings.data.glob("upload-*"))
+
+
+
+def test_hybrid_mode_unverified_heads_do_not_create_alerts(tmp_path, monkeypatch):
+    from ai.hybrid import UnverifiedHead
+    import backend.session as sessions
+
+    settings, fixture = fixture_inputs(tmp_path)
+    monkeypatch.setattr(Settings, "modes", lambda self: {
+        "riders": True, "hybrid": True, "helmet_regions": True,
+    })
+
+    class FakeHybrid:
+        def __init__(self, *_):
+            self.unverified_heads = []
+
+        def infer(self, _):
+            self.unverified_heads = [UnverifiedHead(
+                Detection(None, (12, 14, 30, 32), HelmetStatus.NO_HELMET, .95), True
+            )]
+            return []
+
+    monkeypatch.setattr(sessions, "HybridDetector", FakeHybrid)
+    with TestClient(create_app(settings, TestDetector)) as client:
+        assert client.post("/api/session/start?mode=hybrid", files=fixture).status_code == 202
+        done = wait_until(client, {"completed"})
+        assert done["mode"] == "hybrid"
+        assert done["stats"]["unverified_heads"] == 1
+        assert done["stats"]["total"] == done["stats"]["alerts"] == 0
+        assert client.get("/api/events").json()["events"] == []

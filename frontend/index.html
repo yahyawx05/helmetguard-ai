@@ -23,8 +23,8 @@
     <div class="metric green"><span>Avec casque</span><strong id="helmet">0</strong></div>
     <div class="metric red"><span>Sans casque</span><strong id="no_helmet">0</strong></div>
     <div class="metric orange"><span>Indéterminés</span><strong id="unknown">0</strong></div>
-    <div class="metric" title="Part des motards avec casque parmi les suivis classés"><span>Conformité</span><strong id="compliance_pct">—</strong></div>
-    <div class="metric red"><span>Alertes</span><strong id="alerts">0</strong></div>
+    <div class="metric" title="Part des motards avec casque parmi les suivis classés"><span>Conformité (classés)</span><strong id="compliance_pct">—</strong></div>
+    <div class="metric red"><span>Alertes historiques</span><strong id="alerts">0</strong></div>
   </section>
 
   <div class="layout">
@@ -38,14 +38,17 @@
           <span id="empty-detail">MP4, MOV, AVI, MKV, WebM ou OGV</span>
         </div>
       </div>
-      <div class="legend"><span class="green">Avec casque</span><span class="red">Sans casque</span><span class="orange">Indéterminé</span></div>
+      <div class="legend"><span class="green">Avec casque</span><span class="red">Sans casque</span><span class="orange">Indéterminé</span><span id="unverified-legend" class="unverified" hidden>Contexte moto non vérifié</span></div>
       <div class="session-controls">
+        <label class="mode-control">Mode : <select id="mode"><option value="riders">Temps réel — V1</option><option value="hybrid">Analyse approfondie — V3 (expérimental)</option><option value="helmet_regions">Gros plans — zones de tête</option></select></label>
         <label class="file-control"><input id="file" type="file" accept=".mp4,.mov,.avi,.mkv,.webm,.ogv"><span id="file-name">Choisir une vidéo</span></label>
         <button id="start" class="primary" type="button" disabled>Démarrer</button>
         <button id="camera" type="button" hidden>Webcam</button>
         <button id="stop" type="button" disabled>Arrêter</button>
         <button id="reset" type="button" disabled>Réinitialiser</button>
       </div>
+      <p id="mode-note" class="subtitle"></p>
+      <p id="unverified-note" class="subtitle" hidden></p>
       <p id="error" class="error" role="alert" hidden></p>
     </section>
 

@@ -9,6 +9,7 @@ from uuid import uuid4
 import cv2
 
 from ai.detector import YoloDetector, annotate
+from ai.hybrid import HybridDetector, annotate_unverified
 from backend.temporal import TrackState
 
 ACTIVE = {"starting", "running", "stopping"}
@@ -18,7 +19,7 @@ LOG = logging.getLogger(__name__)
 def initial_stats():
     return {
         "total": 0, "helmet": 0, "no_helmet": 0, "unknown": 0, "alerts": 0,
-        "compliance_pct": None, "frames_processed": 0, "source_ms": 0, "source_fps": None,
+        "unverified_heads": 0, "compliance_pct": None, "frames_processed": 0, "source_ms": 0, "source_fps": None,
         "fps": None, "inference_ms": None, "frame_publish_ms": None, "alert_display_ms": None,
     }
 
@@ -42,6 +43,7 @@ class Session:
         self.status = "idle"
         self.session_id = None
         self.source_name = None
+        self.mode = self.settings.default_mode
         self.error = None
         self.stats = initial_stats()
         self.events = deque(maxlen=100)
@@ -51,13 +53,14 @@ class Session:
         self.frame_number = 0
         self.revision += 1
 
-    def start(self, source, source_name):
+    def start(self, source, source_name, mode=None):
         with self.lock:
             if self.status in ACTIVE:
                 raise SessionConflict("Une session est déjà active.")
             self._clear()
             self.session_id = str(uuid4())
             self.source_name = source_name
+            self.mode = mode or self.settings.default_mode
             self.status = "starting"
             self.cancel = Event()
             self.thread = Thread(target=self._run, args=(source, self.cancel), daemon=True)
@@ -86,7 +89,7 @@ class Session:
         with self.lock:
             return {
                 "type": "snapshot", "revision": self.revision, "session_id": self.session_id,
-                "state": self.status, "source": self.source_name, "stats": self.stats.copy(),
+                "state": self.status, "source": self.source_name, "mode": self.mode, "stats": self.stats.copy(),
                 "recent_events": list(self.events), "error": self.error,
                 "frame_available": self.jpeg is not None,
                 "awareness": {
@@ -110,7 +113,7 @@ class Session:
         capture = None
         failure = None
         try:
-            if not self.settings.model_present():
+            if not self.settings.model_present(self.mode):
                 raise ValueError("Poids YOLO introuvables. Lancez scripts/get_assets.py.")
             capture = cv2.VideoCapture(str(source) if isinstance(source, Path) else source)
             success, image = capture.read()
@@ -121,12 +124,17 @@ class Session:
             valid_fps = math.isfinite(fps) and 1 <= fps <= 240
             fps = fps if valid_fps else 25.0
             detector = self.detector_factory(
-                self.settings.model, self.settings.device, self.settings.image_size,
-                self.settings.torch_threads, self.settings.rider_model,
+                self.settings.model, self.settings.device,
+                640 if self.mode == "helmet_regions" else self.settings.image_size,
+                self.settings.torch_threads,
+                None if self.mode == "helmet_regions" else self.settings.rider_model,
             )
+            if self.mode == "hybrid":
+                detector = HybridDetector(detector, self.settings.hybrid_model, self.settings.device)
             if cancel.is_set():
                 return
-            tracks = TrackState(self.session_id, self.settings.confidence, self.settings.confirm_frames)
+            tracks = TrackState(self.session_id, self.settings.confidence, self.settings.confirm_frames,
+                                allow_alerts=self.mode != "helmet_regions")
             with self.lock:
                 if cancel.is_set():
                     return
@@ -153,6 +161,9 @@ class Session:
                     if alert is not None:
                         self.store.save(alert)
                         alerts.append(alert)
+                unverified = getattr(detector, "unverified_heads", ())
+                for head in unverified:
+                    annotate_unverified(image, head)
                 height, width = image.shape[:2]
                 longest_edge = max(width, height)
                 if longest_edge > 1280:
@@ -163,6 +174,9 @@ class Session:
                     raise RuntimeError("Échec d’encodage du flux annoté.")
                 jpeg = jpeg_data.tobytes()
                 counts = tracks.counts()
+                if self.mode == "helmet_regions":
+                    counts["compliance_pct"] = None
+                counts["unverified_heads"] = len(unverified)
                 with self.lock:
                     published = perf_counter()
                     timing_window.append(published)

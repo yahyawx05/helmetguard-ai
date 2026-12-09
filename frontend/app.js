@@ -12,6 +12,10 @@ let socket;
 let current;
 let busy = false;
 let modelPresent = false;
+let availableModes = {};
+let preferredMode = null;
+const modeNames = {riders: "Temps réel", hybrid: "Analyse approfondie", helmet_regions: "Gros plans"};
+const selectedMode = () => node("mode").value;
 let cameraPresent = false;
 let allHistory = false;
 let videoPath = null;
@@ -29,9 +33,11 @@ function updateControls() {
   const state = current?.state || "idle";
   const active = activeStates.has(state);
   node("file").disabled = active || busy;
-  node("start").disabled = active || busy || !modelPresent || !node("file").files.length;
+  node("mode").disabled = active || busy;
+  const ready = Boolean(availableModes[selectedMode()]);
+  node("start").disabled = active || busy || !ready || !node("file").files.length;
   node("camera").hidden = !cameraPresent;
-  node("camera").disabled = active || busy || !modelPresent;
+  node("camera").disabled = active || busy || !ready || selectedMode() !== "riders";
   node("stop").disabled = busy || !(state === "starting" || state === "running");
   node("reset").disabled = active || busy || state === "idle";
 }
@@ -43,14 +49,28 @@ async function health() {
     const data = await response.json();
     modelPresent = data.model_present;
     cameraPresent = data.camera_configured;
-    const headOnly = data.mode === "helmet_regions";
-    set("engine", modelPresent ? `${headOnly ? "Mode zones de tête" : "Modèles présents"} · ${data.device.toUpperCase()}` : "Poids du modèle manquants");
-    set("count-label", headOnly ? "Zones de tête suivies" : "Motards suivis");
+    availableModes = data.modes || {[data.mode]: data.model_present};
+    for (const option of node("mode").options) option.disabled = !availableModes[option.value];
+    if (activeStates.has(current?.state) && current.mode) node("mode").value = current.mode;
+    else if (!preferredMode || !availableModes[preferredMode]) node("mode").value = availableModes[data.mode] ? data.mode : (Object.keys(availableModes).find(key => availableModes[key]) || data.mode);
+    else node("mode").value = preferredMode;
+    showMode(current?.state !== "idle" && current?.session_id ? current.mode : selectedMode());
   } catch {
     modelPresent = false;
+    availableModes = {};
     set("engine", "Serveur indisponible");
   }
   updateControls();
+}
+
+function showMode(mode) {
+  const headOnly = mode === "helmet_regions";
+  const hybrid = mode === "hybrid";
+  set("engine", `${modeNames[mode] || "Mode"} · ${availableModes[mode] ? "modèles présents" : "indisponible"}`);
+  set("count-label", headOnly ? "Zones de tête suivies" : "Motards suivis");
+  set("mode-note", headOnly ? "Zones de tête uniquement : aucune alerte routière ni taux de conformité." : hybrid ? "Mode expérimental, plus lent : le bleu indique un contexte moto non vérifié." : "Dernier état confirmé des suivis ; alertes cumulées depuis le début de la session.");
+  node("unverified-legend").hidden = !hybrid;
+  node("unverified-note").hidden = !hybrid;
 }
 
 async function action(route, file) {
@@ -64,7 +84,8 @@ async function action(route, file) {
     options.body.append("file", file);
   }
   try {
-    const response = await fetch(`/api/session/${route}`, options);
+    const query = route === "start" ? `?mode=${encodeURIComponent(selectedMode())}` : "";
+    const response = await fetch(`/api/session/${route}${query}`, options);
     const data = await response.json();
     if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Requête invalide.");
     if (route === "start") {
@@ -92,6 +113,10 @@ function display(snapshot) {
   if (current && snapshot.revision < current.revision) return;
   current = snapshot;
   const stats = snapshot.stats;
+  const mode = snapshot.session_id ? snapshot.mode : selectedMode();
+  if (activeStates.has(snapshot.state) && snapshot.mode) node("mode").value = snapshot.mode;
+  showMode(mode);
+  set("unverified-note", `Zones non vérifiées sur la dernière image : ${stats.unverified_heads || 0}`);
   node("state-badge").dataset.state = snapshot.state;
   set("state-badge", states[snapshot.state]);
   set("source-label", snapshot.source || "Source locale");
@@ -119,8 +144,8 @@ function display(snapshot) {
   const alert = snapshot.recent_events[0];
   const active = snapshot.awareness.active && Boolean(alert);
   node("awareness").dataset.alert = String(active);
-  set("awareness-message", active ? "Motard sans casque détecté." : "Portez votre casque à chaque trajet.");
-  set("awareness-detail", active ? "Portez votre casque, même pour un trajet court." : "Message de prévention routière");
+  set("awareness-message", mode === "helmet_regions" ? "Analyse des têtes : aucune infraction déclarée." : active ? "Motard sans casque détecté." : "Portez votre casque à chaque trajet.");
+  set("awareness-detail", mode === "helmet_regions" ? "Contexte routier non vérifié." : active ? "Portez votre casque, même pour un trajet court." : "Message de prévention routière");
   node("awareness-confidence").hidden = !active;
   set("awareness-confidence", active ? `Suivi #${alert.track_id} · confiance ${value(alert.confidence * 100, " %")}` : "");
   chartRing(stats);
@@ -259,6 +284,11 @@ function connect() {
   };
 }
 
+node("mode").addEventListener("change", () => {
+  preferredMode = selectedMode();
+  if (!current?.session_id) showMode(preferredMode);
+  updateControls();
+});
 node("file").addEventListener("change", () => {
   set("file-name", node("file").files[0]?.name || "Choisir une vidéo");
   if (current) display(current);

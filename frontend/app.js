@@ -14,7 +14,7 @@ let busy = false;
 let modelPresent = false;
 let availableModes = {};
 let preferredMode = null;
-const modeNames = {riders: "Temps réel", hybrid: "Analyse approfondie", helmet_regions: "Gros plans"};
+const modeNames = {riders: "Détection des motards", hybrid: "Analyse hybride", helmet_regions: "Gros plans"};
 const selectedMode = () => node("mode").value;
 let cameraPresent = false;
 let allHistory = false;

@@ -11,3 +11,4 @@ samples/*
 
 # Local training datasets
 /datasets/
+samples/final-test/

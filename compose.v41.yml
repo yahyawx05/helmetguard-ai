@@ -1,0 +1,47 @@
+services:
+  helmetguard-v41:
+    image: helmetguard-v41:local
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command:
+      - uvicorn
+      - scripts.v4_final:create_final
+      - --factory
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+    ports:
+      - "${HG_BIND_IP:-127.0.0.1}:8003:8000"
+    volumes:
+      - ./models:/app/models:ro
+      - helmetguard-v41-data:/app/data
+    env_file:
+      - .env
+    environment:
+      HG_MODEL: models/custom/helmetguard-v41.pt
+      HG_RIDER_MODEL: models/rider-nano.pt
+      HG_HYBRID_MODEL: models/disabled.onnx
+      HG_DATA: /app/data
+      HG_DEVICE: cpu
+      HG_IMGSZ: "640"
+      HG_STRIDE: "5"
+      HG_THRESHOLD: "0.45"
+      HG_CONFIRM_FRAMES: "3"
+      HG_TORCH_THREADS: "4"
+      HG_CAMERA: ""
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import json,urllib.request; d=json.load(urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=5)); assert d['status']=='ok' and d['model_present'] and d['modes']['riders']"
+      interval: 15s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+volumes:
+  helmetguard-v41-data:
